@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PTCG Battle Visualizer</title>
+    <style>
+        :root { color-scheme: light dark; }
+        body {
+            font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            max-width: 720px; margin: 0 auto; padding: 32px 20px; line-height: 1.6;
+            color: #222; background: #f7f8fa;
+        }
+        h1 { font-size: 1.5rem; margin-bottom: 4px; }
+        .sub { color: #667; margin-top: 0; }
+        #drop {
+            border: 2px dashed #9aa4b2; border-radius: 12px; padding: 40px 20px;
+            text-align: center; background: #fff; transition: all .15s ease; cursor: pointer;
+        }
+        #drop.hover { border-color: #2f6feb; background: #eef3ff; }
+        #drop strong { display: block; font-size: 1.05rem; margin-bottom: 6px; }
+        input[type=file] { margin-top: 14px; }
+        #status { margin-top: 14px; min-height: 1.4em; color: #444; }
+        .err { color: #c0392b; }
+        details { margin-top: 28px; background: #fff; border-radius: 10px; padding: 14px 18px; }
+        summary { cursor: pointer; font-weight: 600; }
+        code { background: #eceff3; padding: 1px 5px; border-radius: 4px; }
+        footer { margin-top: 28px; font-size: .85rem; color: #778; }
+        a { color: #2f6feb; }
+    </style>
+</head>
+<body>
+    <h1>PTCG Battle Visualizer</h1>
+    <p class="sub">Play back a Pok&eacute;mon TCG AI Battle (<code>cabt</code>) as a replay.</p>
+
+    <div id="drop">
+        <strong>Drop your vis.json here</strong>
+        or click to choose a file
+        <div><input type="file" id="fileInput" accept=".json,application/json"></div>
+    </div>
+    <div id="status"></div>
+
+    <details>
+        <summary>How to generate a vis.json</summary>
+        <p>Run a battle with <code>kaggle_environments</code> and dump the visualize data:</p>
+        <pre><code>import json
+from kaggle_environments import make
+
+env = make("cabt")
+env.run(["random", "random"])
+with open("vis.json", "w", encoding="utf-8") as f:
+    json.dump(env.steps[0][0]["visualize"], f)</code></pre>
+        <p>Then drop <code>vis.json</code> above. This tool accepts either the raw
+        <code>visualize</code> array or a full env dump that contains a <code>steps</code> key.</p>
+    </details>
+
+    <footer>
+        Rendering is performed by the official replay service at
+        <a href="https://ptcgvis.heroz.jp" target="_blank" rel="noopener">ptcgvis.heroz.jp</a>.
+        Your JSON is POSTed there to be displayed. Based on the Kaggle notebook
+        &ldquo;How to output local battle as JSON and view&rdquo; by kiyotah.
+    </footer>
+
+    <script>
+        const ENDPOINT = "https://ptcgvis.heroz.jp/Visualizer/Replay/0";
+        const drop = document.getElementById('drop');
+        const fileInput = document.getElementById('fileInput');
+        const statusEl = document.getElementById('status');
+
+        function setStatus(msg, isErr) {
+            statusEl.textContent = msg;
+            statusEl.className = isErr ? 'err' : '';
+        }
+
+        function handleFile(file) {
+            if (!file) return;
+            setStatus("Loading " + file.name + " ...");
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                let value;
+                try {
+                    const obj = JSON.parse(e.target.result);
+                    if (obj && typeof obj === "object" && !Array.isArray(obj) && "steps" in obj) {
+                        value = JSON.stringify(obj["steps"][0][0]["visualize"]);
+                    } else {
+                        value = e.target.result;
+                    }
+                } catch (err) {
+                    setStatus("Invalid JSON: " + err.message, true);
+                    return;
+                }
+                const input = document.createElement("input");
+                input.type = "hidden";
+                input.name = "json";
+                input.value = value;
+
+                const form = document.createElement("form");
+                form.method = "POST";
+                form.action = ENDPOINT;
+                // Top-level navigation to the real heroz origin so images load.
+                form.appendChild(input);
+                document.body.appendChild(form);
+                setStatus("Opening replay ...");
+                form.submit();
+            };
+            reader.readAsText(file);
+        }
+
+        fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+        drop.addEventListener('click', () => fileInput.click());
+        ['dragenter', 'dragover'].forEach(ev =>
+            drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('hover'); }));
+        ['dragleave', 'drop'].forEach(ev =>
+            drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('hover'); }));
+        drop.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+    </script>
+</body>
+</html>
